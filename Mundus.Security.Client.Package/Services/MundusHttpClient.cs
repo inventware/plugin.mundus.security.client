@@ -27,8 +27,8 @@ namespace Mundus.Security.Client.Services
             _httpContextAccessor = httpContextAccessor 
                 ?? throw new ArgumentNullException(nameof(httpContextAccessor));
 
-            if (_httpClient.BaseAddress == null && !string.IsNullOrWhiteSpace(_options.SecurityDestinationUrl)){
-                _httpClient.BaseAddress = new Uri(_options.SecurityDestinationUrl);
+            if (_httpClient.BaseAddress == null && !string.IsNullOrWhiteSpace(_options.ApiMundusSecurityUrl)){
+                _httpClient.BaseAddress = new Uri(_options.ApiMundusSecurityUrl);
             }
         }
 
@@ -46,7 +46,7 @@ namespace Mundus.Security.Client.Services
 
         public async Task<HttpResponseMessage> GetFromMundusSecurityAsync(string relativePath)
         {
-            var requestUri = new Uri(_httpClient.BaseAddress ?? new Uri(_options.SecurityDestinationUrl), relativePath);
+            var requestUri = new Uri(_httpClient.BaseAddress ?? new Uri(_options.ApiMundusSecurityUrl), relativePath);
             using var request = new HttpRequestMessage(HttpMethod.Get, requestUri);
 
             PrepareRequestHeaders(request, attachUserToken: true);
@@ -92,7 +92,7 @@ namespace Mundus.Security.Client.Services
             }
 
             var requestUri = new Uri(_httpClient.BaseAddress 
-                ?? new Uri(_options.SecurityDestinationUrl), cleanPath);
+                ?? new Uri(_options.ApiMundusSecurityUrl), cleanPath);
 
             using var request =
                 new HttpRequestMessage(HttpMethod.Get, requestUri);
@@ -108,7 +108,7 @@ namespace Mundus.Security.Client.Services
 
         public async Task<HttpResponseMessage> PostToMundusSecurityAsync<T>(string relativePath, T payload)
         {
-            var requestUri = new Uri(_httpClient.BaseAddress ?? new Uri(_options.SecurityDestinationUrl), relativePath);
+            var requestUri = new Uri(_httpClient.BaseAddress ?? new Uri(_options.ApiMundusSecurityUrl), relativePath);
             using var request = new HttpRequestMessage(HttpMethod.Post, requestUri);
 
             PrepareRequestHeaders(request, attachUserToken: true);
@@ -133,7 +133,7 @@ namespace Mundus.Security.Client.Services
 
         public async Task<HttpResponseMessage> PutToMundusSecurityAsync<T>(string relativePath, T payload)
         {
-            var requestUri = new Uri(_httpClient.BaseAddress ?? new Uri(_options.SecurityDestinationUrl), relativePath);
+            var requestUri = new Uri(_httpClient.BaseAddress ?? new Uri(_options.ApiMundusSecurityUrl), relativePath);
             using var request = new HttpRequestMessage(HttpMethod.Put, requestUri);
 
             PrepareRequestHeaders(request, attachUserToken: true);
@@ -154,7 +154,7 @@ namespace Mundus.Security.Client.Services
 
         public async Task<HttpResponseMessage> DeleteFromMundusSecurityAsync(string relativePath)
         {
-            var requestUri = new Uri(_httpClient.BaseAddress ?? new Uri(_options.SecurityDestinationUrl), relativePath);
+            var requestUri = new Uri(_httpClient.BaseAddress ?? new Uri(_options.ApiMundusSecurityUrl), relativePath);
             using var request = new HttpRequestMessage(HttpMethod.Delete, requestUri);
 
             PrepareRequestHeaders(request, attachUserToken: true);
@@ -173,7 +173,7 @@ namespace Mundus.Security.Client.Services
 
         public async Task<HttpResponseMessage> DeleteFromMundusSecurityAsync<T>(string relativePath, T payload)
         {
-            var requestUri = new Uri(_httpClient.BaseAddress ?? new Uri(_options.SecurityDestinationUrl), relativePath);
+            var requestUri = new Uri(_httpClient.BaseAddress ?? new Uri(_options.ApiMundusSecurityUrl), relativePath);
             using var request = new HttpRequestMessage(HttpMethod.Delete, requestUri);
 
             PrepareRequestHeaders(request, attachUserToken: true);
@@ -198,8 +198,8 @@ namespace Mundus.Security.Client.Services
             if (!string.IsNullOrWhiteSpace(_options.ApplicationCode))
                 request.Headers.Add("X-Application-Code", _options.ApplicationCode);
 
-            if (!string.IsNullOrWhiteSpace(_options.SatelliteOriginUrl))
-                request.Headers.Add("X-Origin-Url", _options.SatelliteOriginUrl);
+            if (!string.IsNullOrWhiteSpace(_options.ApiSatelliteUrl))
+                request.Headers.Add("X-Origin-Url", _options.ApiSatelliteUrl);
 
             // 🎯 SAFETY GUARD: Prevents the authentication token from being attached to the outgoing request, avoiding
             // false-positive 400/401 errors at the gateway.
@@ -263,7 +263,7 @@ namespace Mundus.Security.Client.Services
 
                 // Combines final URI with a Query String generated.
                 var requestUri = new Uri(_httpClient.BaseAddress 
-                    ?? new Uri(_options.SecurityDestinationUrl), cleanPath);
+                    ?? new Uri(_options.ApiMundusSecurityUrl), cleanPath);
 
                 using var request = LoadRequest(HttpMethod.Get, requestUri, string.Empty, machineToken);
 
@@ -289,7 +289,7 @@ namespace Mundus.Security.Client.Services
                 }
 
                 var requestUri = new Uri(_httpClient.BaseAddress
-                    ?? new Uri(_options.SecurityDestinationUrl), relativePath);
+                    ?? new Uri(_options.ApiMundusSecurityUrl), relativePath);
                 
                 string jsonString = JsonSerializer.Serialize(payload);
                 
@@ -309,7 +309,7 @@ namespace Mundus.Security.Client.Services
         public async Task<string?> GetMachineTokenAsync()
         {
             var tokenRequestUri = new Uri(_httpClient.BaseAddress 
-                ?? new Uri(_options.SecurityDestinationUrl), "api/v1/administration/m2m/connect/token");
+                ?? new Uri(_options.ApiMundusSecurityUrl), "api/v1/administration/m2m/connect/token");
 
             var requestCredentials = new
             {
@@ -351,8 +351,8 @@ namespace Mundus.Security.Client.Services
                 throw new InvalidOperationException("[MUNDUS_SECURITY_ERROR] A configuração 'ApplicationCode' está " +
                     "ausente.");
 
-            if (!string.IsNullOrWhiteSpace(_options.SatelliteOriginUrl))
-                request.Headers.Add("X-Origin-Url", _options.SatelliteOriginUrl);
+            if (!string.IsNullOrWhiteSpace(_options.ApiSatelliteUrl))
+                request.Headers.Add("X-Origin-Url", _options.ApiSatelliteUrl);
             else
                 throw new InvalidOperationException("[MUNDUS_SECURITY_ERROR] A configuração 'SatelliteOriginUrl' está " +
                     "ausente.");

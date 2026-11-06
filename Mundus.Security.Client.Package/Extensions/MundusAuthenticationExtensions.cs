@@ -23,8 +23,25 @@ namespace Mundus.Security.Client.Extensions
         "'HttpContext.User' with the authenticated user's 'ClaimsPrincipal'.")]
     public static class MundusAuthenticationExtensions
     {
+        private static MundusConfigurationOptions? _mundusConfigurationOptions;
+
         public static IServiceCollection AddMundusAuthentication(this IServiceCollection services)
         {
+            _mundusConfigurationOptions = new MundusConfigurationOptions();
+            services.AddSingleton(_mundusConfigurationOptions);
+
+            // 🎯 Inject restricted CORS using the very URL declared in the client's environment:
+            services.AddCors(corsOptions =>
+            {
+                corsOptions.AddPolicy("MundusSatelliteCorsPolicy", policy =>
+                {
+                    policy.WithOrigins(_mundusConfigurationOptions.FrontSatelliteUrl)
+                          .AllowAnyHeader()
+                          .AllowAnyMethod()
+                          .AllowCredentials(); // Strict origin
+                });
+            });
+
             EnsureOptionsRegistered(services);
 
             var sp = services.BuildServiceProvider();
@@ -39,11 +56,10 @@ namespace Mundus.Security.Client.Extensions
 
         private static void EnsureOptionsRegistered(IServiceCollection services)
         {
-            var mundusOptions = new MundusConfigurationOptions();
-            services.AddSingleton(mundusOptions);
+            //var mundusOptions = new MundusConfigurationOptions();
+            //services.AddSingleton(mundusOptions);
 
-            services.AddHttpClient<MundusHttpClient>(client =>
-            {
+            services.AddHttpClient<MundusHttpClient>(client => {
                 client.Timeout = TimeSpan.FromMinutes(15); // Aumento temporário para 15 minutos
             });
 
@@ -198,7 +214,7 @@ namespace Mundus.Security.Client.Extensions
             try
             {
                 using var httpClient = httpClientFactory.CreateClient();
-                var baseUrl = options.SecurityDestinationUrl.TrimEnd('/');
+                var baseUrl = options.ApiMundusSecurityUrl.TrimEnd('/');
 
                 // 1. First step of the handshake: Search for a clean and straight MACHINE TOKEN:
                 var m2mTokenUrl = $"{baseUrl}/api/v1/administration/m2m/connect/token";
@@ -235,7 +251,7 @@ namespace Mundus.Security.Client.Extensions
                 var handshakeUrl = $"{baseUrl}/api/v1/administration/handshake-settings";
                 using var handshakeRequest = new HttpRequestMessage(HttpMethod.Get, handshakeUrl);
                 handshakeRequest.Headers.Add("X-Application-Code", options.ApplicationCode);
-                handshakeRequest.Headers.Add("X-Origin-Url", options.SecurityDestinationUrl ?? baseUrl);
+                handshakeRequest.Headers.Add("X-Origin-Url", options.ApiMundusSecurityUrl ?? baseUrl);
                 handshakeRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", machineToken);
 
                 using var handshakeResponse = await httpClient.SendAsync(handshakeRequest).ConfigureAwait(false);
@@ -368,6 +384,7 @@ namespace Mundus.Security.Client.Extensions
 
         public static IApplicationBuilder UseMundusAuthentication(this IApplicationBuilder app)
         {
+            app.UseCors("MundusSatelliteCorsPolicy");
             app.UseAuthentication();
             app.UseAuthorization();
 
