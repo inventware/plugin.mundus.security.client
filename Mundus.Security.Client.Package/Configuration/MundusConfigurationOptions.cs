@@ -3,7 +3,7 @@
 
 namespace Mundus.Security.Client.Configuration
 {
-    [Description("Internal object that maps and centralizes the reading of the six mandatory environment variables " +
+    [Description("Internal object that maps and centralizes the reading of the seven mandatory environment variables " +
         "(MUNDUS_COMPANY_CODE, MUNDUS_APPLICATION_CODE, MUNDUS_CLIENT_ID, MUNDUS_CLIENT_SECRET, " +
         "MUNDUS_SECURITY_DESTINATION_URL, MUNDUS_SECURITY_ORIGIN_URL) directly from the client server process memory.")]
     public sealed class MundusConfigurationOptions

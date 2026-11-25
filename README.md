@@ -27,31 +27,37 @@ Mundus.Security.Client extracts your corporate secrets directly from the runtime
 ### 1. Microsoft IIS (web.config)
 ```xml
 <environmentVariables>
-  <environmentVariable name="MUNDUS_COMPANY_CODE" value="YOUR_COMPANY_CODE" />
-  <environmentVariable name="MUNDUS_APPLICATION_CODE" value="YOUR_APPLICATION_CODE" />
-  <environmentVariable name="MUNDUS_CLIENT_ID" value="YOUR_M2M_CLIENT_ID" />
-  <environmentVariable name="MUNDUS_CLIENT_SECRET" value="YOUR_M2M_CLIENT_SECRET" />
-  <environmentVariable name="MUNDUS_SECURITY_URL" value="https://mundussecurity.com" />
+  <environmentVariable name="MUNDUS_COMPANY_CODE" value="YOUR_COMPANY_CODE"
+  <environmentVariable name="MUNDUS_APPLICATION_CODE" value="YOUR_APPLICATION_CODE"
+  <environmentVariable name="MUNDUS_CLIENT_ID" value="YOUR_M2M_CLIENT_ID"
+  <environmentVariable name="MUNDUS_CLIENT_SECRET" value="YOUR_M2M_CLIENT_SECRET"
+  <environmentVariable name="MUNDUS_SECURITY_API_URL" value="https://api.security.videmundus.xpto.net"		//<-- Security API, locates the Mundus Security server (fake example)
+  <environmentVariable name="MUNDUS_SECURITY_API_SATELLITE_URL" value="https://api.mysalesshop.net"			//<-- API frontend
+  <environmentVariable name="MUNDUS_SECURITY_FRONT_SATELLITE_URL:"https://mysalesshop.com"  				//<-- Frontend Application Url (Angular, React, etc)
 </environmentVariables>
 ```
 
 ### 2. Docker & Docker Compose (`docker-compose.yml`)
 ```yaml
 environment:
-  - MUNDUS_COMPANY_CODE=YOUR_COMPANY_CODE
-  - MUNDUS_APPLICATION_CODE=YOUR_APPLICATION_CODE
-  - MUNDUS_CLIENT_ID=YOUR_M2M_CLIENT_ID
-  - MUNDUS_CLIENT_SECRET=YOUR_M2M_CLIENT_SECRET
-  - MUNDUS_SECURITY_URL=https://mundussecurity.com
+	- MUNDUS_COMPANY_CODE="YOUR_COMPANY_CODE"
+	- MUNDUS_APPLICATION_CODE="YOUR_APPLICATION_CODE"
+	- MUNDUS_CLIENT_ID="YOUR_M2M_CLIENT_ID"
+	- MUNDUS_CLIENT_SECRET="YOUR_M2M_CLIENT_SECRET"
+	- MUNDUS_SECURITY_API_URL="https://api.security.videmundus.xpto.net"		//<-- Security API, locates the Mundus Security server (fake example)
+	- MUNDUS_SECURITY_API_SATELLITE_URL="https://api.mysalesshop.com.br"		//<-- API frontend
+	- MUNDUS_SECURITY_FRONT_SATELLITE_URL:"https://mysalesshop.com.br"			//<-- Frontend Application Url (Angular, React, etc)
 ```
 
 ### 3. Linux Ubuntu / Debian Systemd Service (`.service`)
 ```ini
-Environment=MUNDUS_COMPANY_CODE=YOUR_COMPANY_CODE
-Environment=MUNDUS_APPLICATION_CODE=YOUR_APPLICATION_CODE
-Environment=MUNDUS_CLIENT_ID=YOUR_M2M_CLIENT_ID
-Environment=MUNDUS_CLIENT_SECRET=YOUR_M2M_CLIENT_SECRET
-Environment=MUNDUS_SECURITY_URL=https://mundussecurity.com
+Environment=MUNDUS_COMPANY_CODE="YOUR_COMPANY_CODE"
+Environment=MUNDUS_APPLICATION_CODE="YOUR_APPLICATION_CODE"
+Environment=MUNDUS_CLIENT_ID="YOUR_M2M_CLIENT_ID"
+Environment=MUNDUS_CLIENT_SECRET="YOUR_M2M_CLIENT_SECRET"
+Environment=MUNDUS_SECURITY_API_URL="https://api.security.videmundus.xpto.net"			//<-- Security API, locates the Mundus Security server (fake example)
+Environment=MUNDUS_SECURITY_API_SATELLITE_URL="https://api.mysalesshop.com.br"			//<-- API frontend
+Environment=MUNDUS_SECURITY_FRONT_SATELLITE_URL:"https://mysalesshop.com.br"			//<-- Frontend Application Url (Angular, React, etc)
 ```
 
 ### 4. Cloud Serverless Options (AWS Lambda / Azure Functions / GCP Run)
@@ -68,18 +74,19 @@ Initialize the middleware pipeline with a single line of code. This extension re
 
 ```csharp
 var builder = WebApplication.CreateBuilder(args);
-
+...
 // 👇 The magic line that bootstraps the entire federation framework
 builder.Services.AddMundusAuthentication();
-
+....
 builder.Services.AddControllers();
+...
 
 var app = builder.Build();
-
-app.UseAuthentication(); // 1st: Validates token signatures in local RAM
-app.UseAuthorization();  // 2nd: Checks hierarchical access control and roles
-
+....
+app.UseMundusAuthentication();
+....
 app.MapControllers();
+....
 app.Run();
 ```
 
@@ -149,7 +156,7 @@ public class UserController : ControllerBase
 
 ## 📊 Live API Reference Matrix
 
-Developers can consult our live interactive sandbox reference interface at `https://mundussecurity.com` or use this quick mapping matrix:
+Developers can consult our live interactive sandbox reference interface at `https://videmundus.com` or use this quick mapping matrix:
 
 | Business Intent | CIAM Central Path | HTTP Verb | Recommended Client Method |
 | :--- | :--- | :--- | :--- |

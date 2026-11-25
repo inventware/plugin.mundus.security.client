@@ -24,6 +24,7 @@ namespace Mundus.Security.Client.Extensions
     public static class MundusAuthenticationExtensions
     {
         private static MundusConfigurationOptions? _mundusConfigurationOptions;
+        private static readonly SemaphoreSlim _handshakeLock = new(1, 1);
 
         public static IServiceCollection AddMundusAuthentication(this IServiceCollection services)
         {
@@ -56,38 +57,33 @@ namespace Mundus.Security.Client.Extensions
 
         private static void EnsureOptionsRegistered(IServiceCollection services)
         {
-            //var mundusOptions = new MundusConfigurationOptions();
-            //services.AddSingleton(mundusOptions);
+            static void ConfigureResilience(Microsoft.Extensions.Http.Resilience.HttpStandardResilienceOptions options)
+            {
+                if (options.TotalRequestTimeout != null)
+                    options.TotalRequestTimeout.Timeout = TimeSpan.FromSeconds(15);
 
-            services.AddHttpClient<MundusHttpClient>(client => {
-                client.Timeout = TimeSpan.FromMinutes(15); // Aumento temporário para 15 minutos
-            });
+                if (options.Retry != null)
+                {
+                    options.Retry.MaxRetryAttempts = 3;
+                    options.Retry.UseJitter = true;
+                    options.Retry.Delay = TimeSpan.FromSeconds(2);
+                }
 
-            /// ********************************************************************************
-            /// COMENTADO TEMPORARIAMENTE PARA TESTES SEM REENVIO DE REQUESTS!
-            /// ********************************************************************************
-            //services.AddHttpClient<MundusHttpClient>()
-            //    .AddStandardResilienceHandler(options =>
-            //    {
-            //        if (options.TotalRequestTimeout != null)
-            //            options.TotalRequestTimeout.Timeout = TimeSpan.FromSeconds(15);
+                if (options.AttemptTimeout != null)
+                    options.AttemptTimeout.Timeout = TimeSpan.FromSeconds(5);
 
-            //        if (options.Retry != null)
-            //        {
-            //            options.Retry.MaxRetryAttempts = 3;
-            //            options.Retry.UseJitter = true;
-            //            options.Retry.Delay = TimeSpan.FromSeconds(2);
-            //        }
+                if (options.CircuitBreaker != null)
+                {
+                    options.CircuitBreaker.SamplingDuration = TimeSpan.FromSeconds(30);
+                    options.CircuitBreaker.FailureRatio = 0.5;
+                }
+            }
 
-            //        if (options.AttemptTimeout != null)
-            //            options.AttemptTimeout.Timeout = TimeSpan.FromSeconds(5);
+            services.AddHttpClient<MundusHttpClient>()
+                .AddStandardResilienceHandler(ConfigureResilience);
 
-            //        if (options.CircuitBreaker != null)
-            //        {
-            //            options.CircuitBreaker.SamplingDuration = TimeSpan.FromSeconds(30);
-            //            options.CircuitBreaker.FailureRatio = 0.5;
-            //        }
-            //    });
+            services.AddHttpClient("MundusHandshakeClient")
+                .AddStandardResilienceHandler(ConfigureResilience);
 
             services.AddMemoryCache();
 
@@ -157,7 +153,13 @@ namespace Mundus.Security.Client.Extensions
                 if (string.IsNullOrWhiteSpace(companyCode)) 
                     return;
 
-                var configuration = await FetchAndCacheConfigurationAsync(context, companyCode).ConfigureAwait(false);
+                var applicationCode = jwt.Claims.FirstOrDefault(c => c.Type == "ApplicationCode")?.Value;
+                if (string.IsNullOrWhiteSpace(applicationCode))
+                    return;
+
+                var configuration = await FetchAndCacheConfigurationAsync(context, companyCode, applicationCode)
+                    .ConfigureAwait(false);
+
                 if (configuration != null){
                     PopulateHttpContextItems(context, configuration);
                 }
@@ -190,86 +192,115 @@ namespace Mundus.Security.Client.Extensions
 
 
         private static async Task<MundusTokenConfigurationResponseDTO?> FetchAndCacheConfigurationAsync(
-            MessageReceivedContext context, string companyCode)
+            MessageReceivedContext context, string companyCode, string applicationCode)
         {
             var cache = context.HttpContext.RequestServices.GetService<IMemoryCache>();
-            if (cache == null) 
+            if (cache == null)
                 return null;
 
-            var cacheKey = $"MUNDUS_CFG_{companyCode.ToUpper()}";
+            var cacheKey = $"MUNDUS_CFG_{companyCode.ToUpper()}_{applicationCode.ToUpper()}";
             if (cache.TryGetValue(cacheKey, out MundusTokenConfigurationResponseDTO? cachedConfiguration))
                 return cachedConfiguration;
-
-            // 🎯 Invoking the injected client to make the correct two-step M2M flow (as per market):
-            //var mundusClient = context.HttpContext.RequestServices.GetRequiredService<MundusHttpClient>();
-
 
             // 🎯 Native IHttpClientFactory is used to make an isolated infrastructure call, without going through
             // the business rules and token inheritance of MundusHttpClient:
             var httpClientFactory = context.HttpContext.RequestServices.GetRequiredService<IHttpClientFactory>();
             var options = context.HttpContext.RequestServices.GetService<MundusConfigurationOptions>();
-            if (options == null) 
+            if (options == null)
                 return null;
 
+            await _handshakeLock.WaitAsync().ConfigureAwait(false);
             try
             {
-                using var httpClient = httpClientFactory.CreateClient();
+                if (cache.TryGetValue(cacheKey, out cachedConfiguration))
+                    return cachedConfiguration;
+
+                using var httpClient = httpClientFactory.CreateClient("MundusHandshakeClient");
                 var baseUrl = options.ApiMundusSecurityUrl.TrimEnd('/');
 
-                // 1. First step of the handshake: Search for a clean and straight MACHINE TOKEN:
-                var m2mTokenUrl = $"{baseUrl}/api/v1/administration/m2m/connect/token";
-
-                var credentialspayload = new
-                {
-                    applicationCode = options.ApplicationCode,
-                    companyCode = options.CompanyCode,
-                    grantType = "client_credentials",
-                    clientId = options.ClientId,
-                    clientSecret = options.ClientSecret
-                };
-
-                using var m2mTokenResponse = await httpClient
-                    .PostAsJsonAsync(m2mTokenUrl, credentialspayload)
-                    .ConfigureAwait(false);
-                if (!m2mTokenResponse.IsSuccessStatusCode) 
-                    return null;
-
-                var m2mTokenJson = await m2mTokenResponse.Content.ReadAsStringAsync().ConfigureAwait(false);
-                using var m2mTokenDoc = JsonDocument.Parse(m2mTokenJson);
-                string? machineToken = null;
-                if (m2mTokenDoc.RootElement.TryGetProperty("token", out var tokenProperty) || 
-                    m2mTokenDoc.RootElement.TryGetProperty("access_token", out tokenProperty))
-                {
-                    machineToken = tokenProperty.GetString();
-                }
-                if (string.IsNullOrWhiteSpace(machineToken)) 
-                    return null;
-
-
-                // 2. Second step of the handshake: Fetch the contract settings by passing the machine token in the
-                // isolated header:
-                var handshakeUrl = $"{baseUrl}/api/v1/administration/handshake-settings";
-                using var handshakeRequest = new HttpRequestMessage(HttpMethod.Get, handshakeUrl);
-                handshakeRequest.Headers.Add("X-Application-Code", options.ApplicationCode);
-                handshakeRequest.Headers.Add("X-Origin-Url", options.ApiMundusSecurityUrl ?? baseUrl);
-                handshakeRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", machineToken);
-
-                using var handshakeResponse = await httpClient.SendAsync(handshakeRequest).ConfigureAwait(false);
-                if (!handshakeResponse.IsSuccessStatusCode)
-                    return null;
-
-                var (configuration, entryOptions) = await DeserialiseHttpResponseBody(handshakeResponse)
+                // 1. First step of the handshake: Acquire a clean Machine-to-Machine (M2M) token
+                var machineToken = await AcquireMachineTokenAsync(httpClient, baseUrl, options)
                     .ConfigureAwait(false);
 
-                cache.Set(cacheKey, configuration, entryOptions);
+                if (string.IsNullOrWhiteSpace(machineToken))
+                    return null;
 
-                return configuration;
+                // 2. Second step of the handshake: Fetch contract settings using the isolated M2M token
+                var handshakeResult = await RetrieveHandshakeSettingsAsync(httpClient, baseUrl, options, machineToken)
+                    .ConfigureAwait(false);
+
+                if (handshakeResult is not { configuration: not null } result)
+                    return null;
+
+                cache.Set(cacheKey, result.configuration, result.entryOptions);
+
+                return result.configuration;
             }
-            catch (Exception ex)
+            catch
             {
                 return null;
             }
+            finally
+            {
+                _handshakeLock.Release();
+            }
         }
+
+
+        private static async Task<string?> AcquireMachineTokenAsync(HttpClient httpClient, string baseUrl, 
+            MundusConfigurationOptions options)
+        {
+            var m2mTokenUrl = $"{baseUrl}/api/v1/administration/m2m/connect/token";
+
+            var credentialsPayload = new
+            {
+                applicationCode = options.ApplicationCode,
+                companyCode = options.CompanyCode,
+                grantType = "client_credentials",
+                clientId = options.ClientId,
+                clientSecret = options.ClientSecret
+            };
+
+            using var response = await httpClient
+                .PostAsJsonAsync(m2mTokenUrl, credentialsPayload)
+                .ConfigureAwait(false);
+
+            if (!response.IsSuccessStatusCode)
+                return null;
+
+            var json = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+            using var doc = JsonDocument.Parse(json);
+
+            if (doc.RootElement.TryGetProperty("token", out var tokenProp) ||
+                doc.RootElement.TryGetProperty("access_token", out tokenProp))
+            {
+                return tokenProp.GetString();
+            }
+
+            return null;
+        }
+
+
+        private static async Task<(
+            MundusTokenConfigurationResponseDTO? configuration, 
+            MemoryCacheEntryOptions entryOptions)?>
+        RetrieveHandshakeSettingsAsync(HttpClient httpClient, string baseUrl, MundusConfigurationOptions options, 
+            string machineToken)
+        {
+            var handshakeUrl = $"{baseUrl}/api/v1/administration/handshake-settings";
+
+            using var request = new HttpRequestMessage(HttpMethod.Get, handshakeUrl);
+            request.Headers.Add("X-Application-Code", options.ApplicationCode);
+            request.Headers.Add("X-Origin-Url", options.ApiMundusSecurityUrl ?? baseUrl);
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", machineToken);
+
+            using var response = await httpClient.SendAsync(request).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+                return null;
+
+            return await DeserialiseHttpResponseBody(response).ConfigureAwait(false);
+        }
+
 
 
         private static async Task<(MundusTokenConfigurationResponseDTO?, MemoryCacheEntryOptions)>

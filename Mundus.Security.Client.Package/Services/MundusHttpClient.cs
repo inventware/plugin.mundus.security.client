@@ -1,4 +1,5 @@
 ﻿using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Caching.Memory;
 using Mundus.Security.Client.Configuration;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -13,10 +14,11 @@ namespace Mundus.Security.Client.Services
         private readonly HttpClient _httpClient;
         private readonly MundusConfigurationOptions _options;
         private readonly IHttpContextAccessor _httpContextAccessor;
+        private readonly IMemoryCache _memoryCache;
 
 
         public MundusHttpClient(HttpClient httpClient, MundusConfigurationOptions options, 
-            IHttpContextAccessor httpContextAccessor)
+            IHttpContextAccessor httpContextAccessor, IMemoryCache memoryCache)
         {
             _httpClient = httpClient 
                 ?? throw new ArgumentNullException(nameof(httpClient));
@@ -26,6 +28,9 @@ namespace Mundus.Security.Client.Services
 
             _httpContextAccessor = httpContextAccessor 
                 ?? throw new ArgumentNullException(nameof(httpContextAccessor));
+
+            _memoryCache = memoryCache
+                ?? throw new ArgumentNullException(nameof(memoryCache));
 
             if (_httpClient.BaseAddress == null && !string.IsNullOrWhiteSpace(_options.ApiMundusSecurityUrl)){
                 _httpClient.BaseAddress = new Uri(_options.ApiMundusSecurityUrl);
@@ -46,7 +51,9 @@ namespace Mundus.Security.Client.Services
 
         public async Task<HttpResponseMessage> GetFromMundusSecurityAsync(string relativePath)
         {
-            var requestUri = new Uri(_httpClient.BaseAddress ?? new Uri(_options.ApiMundusSecurityUrl), relativePath);
+            var requestUri = new Uri(_httpClient.BaseAddress 
+                ?? new Uri(_options.ApiMundusSecurityUrl), relativePath);
+
             using var request = new HttpRequestMessage(HttpMethod.Get, requestUri);
 
             PrepareRequestHeaders(request, attachUserToken: true);
@@ -91,18 +98,8 @@ namespace Mundus.Security.Client.Services
                 : $"{relativePath}?{queryString}";
             }
 
-            var requestUri = new Uri(_httpClient.BaseAddress 
-                ?? new Uri(_options.ApiMundusSecurityUrl), cleanPath);
-
-            using var request =
-                new HttpRequestMessage(HttpMethod.Get, requestUri);
-
-            PrepareRequestHeaders(request);
-
-            return await _httpClient.SendAsync(request);
-
             // Dispatches to the agnostic GET method that is already protected and resilient.
-            //return await GetFromMundusSecurityAsync(cleanPath).ConfigureAwait(false);
+            return await GetFromMundusSecurityAsync(cleanPath).ConfigureAwait(false);
         }
 
 
@@ -308,6 +305,12 @@ namespace Mundus.Security.Client.Services
 
         public async Task<string?> GetMachineTokenAsync()
         {
+            var cacheKey = 
+                $"MUNDUS_M2M_TOKEN_{_options.CompanyCode.ToUpperInvariant()}_{_options.ApplicationCode.ToUpperInvariant()}";
+
+            if (_memoryCache.TryGetValue(cacheKey, out string? cachedToken) && !string.IsNullOrWhiteSpace(cachedToken))
+                return cachedToken;
+
             var tokenRequestUri = new Uri(_httpClient.BaseAddress 
                 ?? new Uri(_options.ApiMundusSecurityUrl), "api/v1/administration/m2m/connect/token");
 
@@ -335,7 +338,11 @@ namespace Mundus.Security.Client.Services
                     ex);
             }
 
-            return await ParseTokenResponse(tokenResponse, tokenRequestUri);
+            var token = await ParseTokenResponse(tokenResponse, tokenRequestUri);
+            if (!string.IsNullOrWhiteSpace(token))
+                _memoryCache.Set(cacheKey, token, TimeSpan.FromMinutes(8));
+
+            return token;
         }
 
 
