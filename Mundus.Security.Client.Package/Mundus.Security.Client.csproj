@@ -5,7 +5,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
 
-    <!-- Metadados Completos para NuGet.org -->
+    <!-- Nuget.org Metadata -->
     <PackageId>Mundus.Security.Client</PackageId>
     <Version>1.0.0</Version>
     <Authors>vide mundus</Authors>
