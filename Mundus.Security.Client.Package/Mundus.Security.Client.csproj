@@ -7,7 +7,7 @@
 
     <!-- Nuget.org Metadata -->
     <PackageId>Mundus.Security.Client</PackageId>
-    <Version>1.0.0</Version>
+    <Version>1.0.1</Version>
     <Authors>vide mundus</Authors>
     <Company>vide mundus</Company>
     <Copyright>Copyright (c) vide mundus 2026</Copyright>
@@ -18,7 +18,7 @@
     <RepositoryUrl>https://github.com/inventware/plugin.mundus.security.client</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <PackageReleaseNotes>Initial v1.0.0 release: Zero-knowledge JWT validation in RAM, resilient M2M token caching, thread-safe handshake locking, and isolated multi-tenant CORS.</PackageReleaseNotes>
+    <PackageReleaseNotes>Initial v1.0.1 release: Zero-knowledge JWT validation in RAM, resilient M2M token caching, thread-safe handshake locking, and isolated multi-tenant CORS.</PackageReleaseNotes>
   </PropertyGroup>
 
   <ItemGroup>

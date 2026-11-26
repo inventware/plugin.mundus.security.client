@@ -60,7 +60,7 @@ namespace Mundus.Security.Client.Extensions
             static void ConfigureResilience(Microsoft.Extensions.Http.Resilience.HttpStandardResilienceOptions options)
             {
                 if (options.TotalRequestTimeout != null)
-                    options.TotalRequestTimeout.Timeout = TimeSpan.FromSeconds(15);
+                    options.TotalRequestTimeout.Timeout = TimeSpan.FromSeconds(45);
 
                 if (options.Retry != null)
                 {
@@ -70,11 +70,11 @@ namespace Mundus.Security.Client.Extensions
                 }
 
                 if (options.AttemptTimeout != null)
-                    options.AttemptTimeout.Timeout = TimeSpan.FromSeconds(5);
+                    options.AttemptTimeout.Timeout = TimeSpan.FromSeconds(20);
 
                 if (options.CircuitBreaker != null)
                 {
-                    options.CircuitBreaker.SamplingDuration = TimeSpan.FromSeconds(30);
+                    options.CircuitBreaker.SamplingDuration = TimeSpan.FromSeconds(40);
                     options.CircuitBreaker.FailureRatio = 0.5;
                 }
             }
