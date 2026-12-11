@@ -39,7 +39,7 @@ namespace Mundus.Security.Client.Extensions
                     policy.WithOrigins(_mundusConfigurationOptions.FrontSatelliteUrl)
                           .AllowAnyHeader()
                           .AllowAnyMethod()
-                          .AllowCredentials(); // Strict origin
+                          .AllowCredentials();
                 });
             });
 

@@ -103,6 +103,39 @@ namespace Mundus.Security.Client.Services
         }
 
 
+        /// <summary>
+        /// Sends an anonymous POST request to the Mundus Security API.
+        /// Must be used for all [AllowAnonymous] endpoints (Login, ForgotPassword, ResetPassword, Register, ResendCode),
+        /// ensuring that expired or invalid tokens stored in the client browser do not trigger a 401 error
+        /// when passing through the Mundus Security token validation pipeline.
+        /// </summary>
+        public async Task<HttpResponseMessage> PostAnonymousToMundusSecurityAsync<T>(string relativePath, T payload)
+        {
+            var requestUri = new Uri(_httpClient.BaseAddress ?? new Uri(_options.ApiMundusSecurityUrl), relativePath);
+            using var request = new HttpRequestMessage(HttpMethod.Post, requestUri);
+
+            // attachUserToken: false sends ONLY X-Application-Code and X-Origin-Url (ApiSatelliteUrl),
+            // ignoring any dirty Authorization header coming from the browser.
+            PrepareRequestHeaders(request, attachUserToken: false);
+
+            if (payload != null)
+            {
+                string jsonString = JsonSerializer.Serialize(payload);
+                request.Content = new StringContent(jsonString, Encoding.UTF8, "application/json");
+            }
+
+            try
+            {
+                return await _httpClient.SendAsync(request).ConfigureAwait(false);
+            }
+            catch (HttpRequestException ex)
+            {
+                throw new InvalidOperationException("[MUNDUS_SECURITY_ERROR] Mundus Security platform is " +
+                    "inaccessible.", ex);
+            }
+        }
+
+
         public async Task<HttpResponseMessage> PostToMundusSecurityAsync<T>(string relativePath, T payload)
         {
             var requestUri = new Uri(_httpClient.BaseAddress ?? new Uri(_options.ApiMundusSecurityUrl), relativePath);
